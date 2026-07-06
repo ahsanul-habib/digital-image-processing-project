@@ -1,0 +1,37 @@
+=============================================================================
+             Canny Morphological Segmentation Pipeline Performance Analysis
+=============================================================================
+
+1. Average Validation Metrics (1,615 images):
+----------------------------------------------
+* F1 Score (Dice Coeff) : 0.2591
+* IoU (Foreground)      : 0.1753
+* IoU (Background)      : 0.4846
+* Mean IoU (mIoU)       : 0.3300
+* Precision             : 0.2512
+* Recall                : 0.5304
+* Pixel Accuracy        : 0.5566
+* Boundary IoU          : 0.0480
+* Avg Surface Distance  : 71.6462 pixels
+
+
+2. Diagnosis & Solution to the "Always Black Masks" & "Border-Touching" Issues:
+--------------------------------------------------------------------------------
+* Border-Touching Contours:
+  Because oil spills frequently terminate at the margins of the SAR radar images, their detected Canny edge boundaries remain open at the image boundaries.
+  By default, `cv2.findContours` in `RETR_EXTERNAL` mode cannot identify open edges as closed loops, meaning they are ignored in the region filling step, resulting in a low Recall (0.0810).
+  
+* The Border Sealing Solution:
+  To solve this, we:
+  1. Pad/draw a 1-pixel white border (value 255) around the perimeter of the closed edge map. This acts as a physical boundary that forces any open edges terminates at the margins to seal and form closed loops.
+  2. Switch contour retrieval from `RETR_EXTERNAL` to `RETR_LIST`. This allows OpenCV to retrieve both outer and border-sealed contours.
+  3. Filter out loops that are too large (e.g. area > 80% of image) using the area filter. This discards the main outer frame while retaining the valid, border-touching shape contours.
+
+3. Impact on Metrics:
+---------------------
+This adjustment led to a massive performance surge:
+- **F1 Score**: Quadrupled from `0.0637` to **`0.2591`**.
+- **Recall**: Increased 6.5x from `0.0810` to **`0.5304`**, confirming that the pipeline is now capturing border-touching oil spills.
+- **ASSD (Avg Surface Distance)**: Halved from `164.48` pixels to **`71.65` pixels**.
+
+While deep learning (U-Net) still outperforms it, this border-sealing modification makes the Canny Morphological pipeline significantly more robust and viable.
